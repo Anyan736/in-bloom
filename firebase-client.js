@@ -11,6 +11,7 @@
     const db = store.getFirestore(firebaseApp);
     const learner = uid => store.doc(db, 'learners', uid);
     const progress = uid => store.doc(db, 'progress', uid);
+    const appearance = uid => store.doc(db, 'appearance', uid);
     const deserialize = snapshot => snapshot.exists() ? JSON.parse(snapshot.data().json) : null;
     const verified = {
       url: location.origin + location.pathname + '#account',
@@ -34,24 +35,27 @@
         return user.emailVerified;
       },
       async snapshot(uid) {
-        const [saved, profile] = await Promise.all([store.getDoc(progress(uid)), store.getDoc(learner(uid))]);
-        return { progress: deserialize(saved), name: profile.data()?.name };
+        const [saved, profile, preferences] = await Promise.all([
+          store.getDoc(progress(uid)), store.getDoc(learner(uid)), store.getDoc(appearance(uid)),
+        ]);
+        return { progress: deserialize(saved), name: profile.data()?.name, avatar: preferences.data()?.avatar };
       },
       async owner(uid) {
         return (await store.getDoc(store.doc(db, 'operators', uid))).exists();
       },
-      async save(uid, reconcile, summary, fallbackName, newName) {
+      async save(uid, reconcile, summary, fallbackName, profileUpdate) {
         return store.runTransaction(db, async transaction => {
           const [existing, profile] = await Promise.all([transaction.get(progress(uid)), transaction.get(learner(uid))]);
           if (auth.currentUser?.uid !== uid) throw new Error('Account changed');
           const next = reconcile(deserialize(existing));
           const json = JSON.stringify(next);
-          const name = newName ?? profile.data()?.name ?? fallbackName;
+          const name = profileUpdate?.name ?? profile.data()?.name ?? fallbackName;
           if (json !== existing.data()?.json || !profile.exists() || name !== profile.data().name) {
             transaction.set(progress(uid), { json });
             transaction.set(learner(uid), { ...summary(next), name, updatedAt: store.serverTimestamp() });
           }
-          return { progress: next, name };
+          if (profileUpdate) transaction.set(appearance(uid), { avatar: profileUpdate.avatar });
+          return { progress: next, name, avatar: profileUpdate?.avatar };
         });
       },
       async list(after) {

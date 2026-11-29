@@ -120,8 +120,8 @@
     updateView(full = false) {
       if (full || ['account', 'students'].includes(currentRoute())) render();
       else {
-        const accountLabel = header.querySelector('.account-label');
-        if (accountLabel) accountLabel.textContent = accounts.label();
+        const accountBadge = header.querySelector('.account-badge');
+        if (accountBadge) accountBadge.innerHTML = accounts.badge();
         const note = footer.querySelector('.sync-note');
         if (note) note.textContent = footerMessage();
       }
@@ -554,7 +554,7 @@
       account: accounts.account, students: accounts.students };
     const nav = [[testRoute(), 'Тест', 'test'], ['plan', 'Уроки', 'plan'], ['homework', 'Домашка', 'homework'], ['dictionary', 'Словарь', 'dictionary'], ['practice', 'Тренажёры', 'practice']];
     const action = accounts.enabled
-      ? `<a href="#account" class="button small outline account-label"${view === 'account' ? ' aria-current="page"' : ''}>${esc(accounts.label())}</a>`
+      ? `<a href="#account" class="account-badge"${view === 'account' ? ' aria-current="page"' : ''}>${accounts.badge()}</a>`
       : link(hasPlan() ? 'plan' : testRoute(), hasPlan() ? 'К обучению' : testLabel(), 'button small outline');
     header.innerHTML = `<div class="wrap topbar">${brand}<nav class="nav" aria-label="Основное">${nav.map(([target, title, parent]) => `<a href="#${target}"${parent === section ? ' aria-current="page"' : ''}>${title}</a>`).join('')}</nav><div class="top-action">${action}</div></div>`;
     footer.innerHTML = `<div class="wrap footer-row">${brand}<span class="sync-note">${esc(footerMessage())}</span></div>`;
@@ -805,6 +805,7 @@
 
   main.addEventListener('input', event => {
     const field = event.target;
+    accounts.input(field);
     if (field.id === 'written-answer') field.setCustomValidity('');
     if (field.dataset.profile) {
       profileDraft[field.dataset.profile] = field.dataset.profile === 'amount' ? Number(field.value) : field.value;

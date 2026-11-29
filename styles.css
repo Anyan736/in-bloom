@@ -39,22 +39,58 @@ h1, h2, h3, p { margin: 0; }
 .nav a { font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap; }
 .nav a:hover, .nav a[aria-current="page"] { color: var(--purple); }
 .top-action { justify-self: end; }
-.account-label { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-badge { min-height: 42px; max-width: 175px; display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--purple-deep); font-size: 13px; font-weight: 650; text-decoration: none; }
+.account-badge:hover, .account-badge[aria-current="page"] { background: #f2eaf9; border-color: #d8c8e8; }
+.account-badge-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-avatar { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #f3dfee; font-size: 22px; line-height: 1; }
+.account-avatar[data-avatar="sprig"] { background: #e2eddf; }
+.account-avatar[data-avatar="lemon"] { background: #fcf0cc; }
+.account-avatar[data-avatar="butterfly"] { background: #e3e9fa; }
+.account-avatar[data-avatar="tea"] { background: #f2e6db; }
+.account-avatar[data-avatar="moon"] { background: #eae2f8; }
+.account-avatar-badge { width: 30px; height: 30px; margin-left: -6px; font-size: 16px; }
+.account-avatar-large { width: clamp(58px, 12vw, 72px); height: clamp(58px, 12vw, 72px); font-size: clamp(28px, 6vw, 36px); box-shadow: 0 0 0 3px var(--card); }
+.account-profile { background: linear-gradient(170deg, #f3eaf8 0, var(--card) 68%); }
+.account-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.account-identity-text { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.account-identity-text .subtle { margin-top: 4px; }
+.account-logout { margin-left: auto; }
 .account-form { display: grid; gap: 14px; }
 .account-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
 .account-form input { padding: 11px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; color: inherit; font: inherit; }
 .account-form .actions { margin-top: 0; }
+.account-profile .account-form { grid-template-columns: minmax(190px, 1fr) minmax(205px, 1fr); align-items: start; gap: 16px 26px; }
+.avatar-picker { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.avatar-picker legend { margin: 0 0 4px; padding: 0; font-size: 14px; font-weight: 600; }
+.avatar-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.account-form .avatar-option { position: relative; padding: 4px; border-radius: 50%; cursor: pointer; }
+.avatar-option input { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; }
+.avatar-option:hover .account-avatar { box-shadow: 0 0 0 1px #ac91c4; }
+.avatar-option input:checked + .account-avatar { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--purple); }
+.avatar-option input:focus-visible + .account-avatar { outline: 2px dashed var(--purple); outline-offset: 5px; }
+.account-save { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 15px; }
 .account-message:empty { display: none; }
 .account-message { color: var(--purple-deep); }
 .account-form + .split-controls { margin-top: 18px; }
-.progress-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; margin-block: 20px; }
-.progress-stats dt { font-size: 14px; color: var(--muted); }
-.progress-stats dd { margin: 0; font-size: 18px; font-weight: 700; }
+.account-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.account-sync-note { background: #f2ecf7; color: var(--purple-deep); padding: 5px 10px; border-radius: 999px; font-size: 12px; }
+.progress-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 17px 0 0; }
+.progress-stats div { min-width: 0; padding: 12px 13px; border-radius: 10px; background: #f6f1f7; }
+.progress-stats div:first-child { background: #eee4f8; }
+.progress-stats dt { font-size: 13px; color: var(--muted); }
+.progress-stats dd { margin: 3px 0 0; }
+.progress-stats dd strong { font-size: 22px; font-weight: 700; color: var(--purple-deep); }
+.progress-stats dd span { font-size: 12px; color: var(--muted); }
 .students-table { overflow-x: auto; margin-bottom: 16px; }
 .students-table table { width: 100%; border-collapse: collapse; text-align: left; }
 .students-table th, .students-table td { padding: 10px; border-bottom: 1px solid var(--line); }
 .students-table th { overflow-wrap: anywhere; }
 .students-table td { white-space: nowrap; }
+@media (max-width: 600px) {
+  .account-profile .account-form { grid-template-columns: minmax(0, 1fr); }
+  .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-badge { max-width: clamp(90px, 36vw, 160px); }
+}
 .button { min-height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid transparent; padding: 0 20px; border-radius: 10px; font-weight: 650; text-decoration: none; line-height: 1.3; background: var(--purple); color: white; transition: background-color .18s, border-color .18s, color .18s; text-align: center; }
 .button:hover { background: var(--purple-deep); }
 .button.small { min-height: 39px; padding: 0 13px; font-size: 13px; border-radius: 8px; }

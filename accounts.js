@@ -2,6 +2,19 @@
   const { same, mergeProgress } = globalThis.BloomProgressSync;
   const copy = value => JSON.parse(JSON.stringify(value));
   const temporarilyUnavailable = 'Не удалось связаться с сервером. Попробуй ещё раз.';
+  const avatars = {
+    tulip: ['🌷', 'Тюльпан'],
+    sprig: ['🌿', 'Веточка'],
+    lemon: ['🍋', 'Лимон'],
+    butterfly: ['🦋', 'Бабочка'],
+    tea: ['☕', 'Чашка'],
+    moon: ['🌙', 'Луна'],
+  };
+  const avatarKey = value => Object.hasOwn(avatars, value) ? value : 'tulip';
+  const avatar = (value, size = '') => {
+    const key = avatarKey(value);
+    return `<span class="account-avatar ${size}" data-avatar="${key}" aria-hidden="true">${avatars[key][0]}</span>`;
+  };
   const errors = {
     'auth/invalid-credential': 'Проверь электронную почту и пароль.',
     'auth/invalid-email': 'Проверь адрес электронной почты.',
@@ -14,7 +27,8 @@
 
   function create({ fresh, normalize, summary, read, readGuest, changeState, updateView, page, esc }) {
     const config = globalThis.BloomFirebaseConfig;
-    let status = config ? 'loading' : 'disabled';
+    const localFile = globalThis.location?.protocol === 'file:';
+    let status = localFile ? 'local' : config ? 'loading' : 'disabled';
     let client;
     let user;
     let connection;
@@ -27,6 +41,7 @@
     let learners;
     let nextPage;
     let view = 'account';
+    let profileDraft;
 
     const cacheKey = uid => `in-bloom-account:${config.projectId}:${uid}`;
     function saveCache(session) {
@@ -71,11 +86,11 @@
       return true;
     }
 
-    function sync(session = connection, newName) {
+    function sync(session = connection, profile) {
       if (!session || session !== connection) return Promise.resolve(false);
       clearTimeout(session.timer);
       if (session.writing) return session.writing;
-      if (!session.pending && newName === undefined) return Promise.resolve(true);
+      if (!session.pending && !profile) return Promise.resolve(true);
       const base = session.base;
       const draft = copy(read());
       const reset = session.reset;
@@ -85,7 +100,7 @@
         remote => mergeProgress(base, draft, remote ? normalize(remote) : fresh(), Boolean(reset)),
         summary,
         user.displayName?.trim().slice(0, 60) || 'Ученик',
-        newName,
+        profile,
       ).then(saved => {
         if (session !== connection) return false;
         const current = read();
@@ -94,6 +109,7 @@
         const next = mergeProgress(draft, current, normalized, laterReset);
         session.base = copy(normalized);
         session.name = saved.name;
+        if (saved.avatar) session.avatar = avatarKey(saved.avatar);
         if (!laterReset) session.reset = 0;
         session.pending = !same(next, normalized);
         if (!same(next, current)) {
@@ -126,6 +142,7 @@
       owner = false;
       learners = undefined;
       nextPage = null;
+      profileDraft = undefined;
       opening = Boolean(nextUser?.emailVerified);
       updateView(true);
       if (!opening) return;
@@ -139,7 +156,7 @@
       const server = snapshot.status === 'fulfilled' ? snapshot.value : null;
       const base = normalize(server?.progress ?? cached?.base);
       const draft = cached ? mergeProgress(normalize(cached.base), normalize(cached.draft), base, cached.reset) : base;
-      connection = { uid: nextUser.uid, base: copy(base), name: server?.name ?? nextUser.displayName, reset: cached?.reset ? 1 : 0,
+      connection = { uid: nextUser.uid, base: copy(base), name: server?.name ?? nextUser.displayName, avatar: avatarKey(server?.avatar), reset: cached?.reset ? 1 : 0,
         failed: !server, pending: !server?.name || !same(draft, base) };
       owner = permission.status === 'fulfilled' && permission.value;
       opening = false;
@@ -150,7 +167,7 @@
     }
 
     async function init() {
-      if (!config) return;
+      if (!config || localFile) return;
       try {
         client = await globalThis.BloomFirebase.connect(config);
         client.watch(identity);
@@ -171,32 +188,53 @@
       `<button type="button" class="${style}" data-account-action="${action}" ${disabled()}>${title}</button>`;
     const nameInput = name => `<label>Имя <input name="displayName" type="text" autocomplete="nickname" maxlength="60" value="${esc(name)}" required></label>`;
     const stats = data => [
-      ['Уровень английского', data.level || 'Тест не завершён'],
-      ['Ответы в тесте', `${data.testAnswered} из 28`],
+      ['Уровень английского', data.level || '—', data.level ? '' : 'После теста'],
+      ['Ответы в тесте', data.testAnswered, 'из 28'],
       ['Пройдено уроков', data.lessons],
-      ['Выполнено дней домашки', data.homeworkDays],
+      ['Дни домашки', data.homeworkDays],
       ['Выучено слов', data.words],
-      ['Рекорд печати', `${data.typingBest} сл/мин`],
+      ['Рекорд печати', data.typingBest, 'сл/мин'],
     ];
+
+    function profile() {
+      const now = read();
+      const displayName = connection.name ?? user.displayName ?? 'Мой профиль';
+      const selected = avatarKey(profileDraft?.avatar ?? connection.avatar);
+      const canImport = same(now, fresh()) && !same(readGuest(), fresh());
+      return page('Мой аккаунт', '', `<section class="panel account-profile" aria-label="Настройки профиля">
+        <div class="account-identity">
+          <div data-avatar-preview>${avatar(selected, 'account-avatar-large')}</div>
+          <div class="account-identity-text"><h2>${esc(displayName)}</h2><p class="subtle">${esc(user.email)}</p></div>
+          ${button('logout', 'Выйти', 'button small outline account-logout')}
+        </div>
+        <form id="account-form" class="account-form" data-mode="profile">
+          ${nameInput(profileDraft?.name ?? displayName)}
+          <fieldset class="avatar-picker">
+            <legend>Аватар</legend>
+            <div class="avatar-options">${Object.entries(avatars).map(([key, [, label]]) =>
+              `<label class="avatar-option"><input type="radio" name="avatar" value="${key}" ${key === selected ? 'checked' : ''} aria-label="${label}">${avatar(key)}</label>`).join('')}</div>
+          </fieldset>
+          <div class="account-save"><button class="button small" ${disabled()}>Сохранить профиль</button>${statusLine()}</div>
+        </form>
+      </section>
+      <section class="panel account-progress">
+        <div class="account-progress-head"><h2>Мой прогресс</h2><p class="account-sync-note" aria-live="polite">${esc(footer())}</p></div>
+        <dl class="progress-stats">${stats(summary(now)).map(([title, value, detail]) => `<div><dt>${title}</dt><dd><strong>${esc(value)}</strong>${detail ? ` <span>${esc(detail)}</span>` : ''}</dd></div>`).join('')}</dl>
+        ${connection.failed ? `<div class="actions">${button('sync', 'Повторить синхронизацию')}</div>` : ''}
+        ${canImport ? `<div class="actions">${button('import', 'Перенести прогресс с этого браузера в аккаунт')}</div>` : ''}
+      </section>
+      ${owner ? '<p class="actions"><a class="text-link" href="#students">Ученики и их прогресс</a></p>' : ''}`);
+    }
 
     function account() {
       view = 'account';
       if (status === 'loading' || opening) return page('Аккаунт', '', '<div class="panel" role="status">Подключаемся…</div>');
-      if (status !== 'ready') return page('Аккаунт', '', `<div class="panel"><p>${temporarilyUnavailable}</p></div>`);
-      if (connection) {
-        const now = read();
-        const canImport = same(now, fresh()) && !same(readGuest(), fresh());
-        return page('Мой аккаунт', '', `<section class="panel"><form id="account-form" class="account-form" data-mode="name">
-          ${nameInput(connection.name ?? '')}<p class="subtle">${esc(user.email)}</p>
-          <div class="actions"><button class="button small" ${disabled()}>Сохранить имя</button>${button('logout', 'Выйти', 'button small outline')}</div>
-          ${statusLine()}</form></section>
-          <section class="panel"><h2>Мой прогресс</h2><dl class="progress-stats">${stats(summary(now)).map(([title, value]) => `<div><dt>${title}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
-          <p class="subtle">${esc(footer())}</p>
-          ${connection.failed ? `<div class="actions">${button('sync', 'Повторить синхронизацию')}</div>` : ''}
-          ${canImport ? `<div class="actions">${button('import', 'Перенести прогресс с этого браузера в аккаунт')}</div>` : ''}
-          </section>
-          ${owner ? '<p class="actions"><a class="text-link" href="#students">Ученики и их прогресс</a></p>' : ''}`);
+      if (status === 'local') {
+        return page('Аккаунт', '', `<div class="panel"><p>Эта копия In Bloom открыта из файла. Для регистрации и входа открой сайт.</p>
+          <div class="actions"><a class="button" href="https://anyan736.github.io/in-bloom/#account">Открыть аккаунт на сайте</a></div></div>`);
       }
+      if (status !== 'ready') return page('Аккаунт', '', `<div class="panel"><p>${temporarilyUnavailable}</p></div>`);
+      if (connection) return profile();
       if (user) {
         return page('Подтверди почту', `Открой письмо для ${esc(user.email)} и перейди по ссылке, чтобы включить сохранение в аккаунте.`,
           `<div class="panel"><div class="split-controls">${button('verify', 'Почта подтверждена', 'button')}${button('resend', 'Отправить письмо ещё раз')}${button('logout', 'Выйти', 'text-link')}</div>${statusLine()}</div>`);
@@ -208,7 +246,6 @@
           ${mode === 'register' ? nameInput('') : ''}
           <label>Электронная почта <input name="email" type="email" autocomplete="email" value="${esc(email)}" required></label>
           ${mode === 'reset' ? '' : `<label>Пароль <input type="password" name="password" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" ${mode === 'register' ? 'minlength="8"' : ''} required></label>`}
-          ${mode === 'register' ? '<p class="subtle">Владелец сайта увидит твоё имя и сводку прогресса в закрытом списке учеников.</p>' : ''}
           <div class="actions"><button class="button" ${disabled()}>${{ login: 'Войти', register: 'Создать аккаунт', reset: 'Отправить письмо' }[mode]}</button></div>
           ${statusLine()}</form>
           <div class="split-controls">${Object.entries(titles).filter(([key]) => key !== mode).map(([key, label]) =>
@@ -259,7 +296,7 @@
       const password = data.get('password');
       email = String(data.get('email') ?? email).trim();
       const formMode = form.dataset.mode;
-      if (['register', 'name'].includes(formMode) && !name) {
+      if (['register', 'profile'].includes(formMode) && !name) {
         message = 'Впиши имя, которое будет отображаться на сайте.';
         updateView();
         return true;
@@ -275,12 +312,30 @@
           catch (error) { if (error.code !== 'auth/user-not-found') throw error; }
           message = 'Если для этого адреса есть аккаунт, мы отправили письмо для сброса пароля.';
         }
-        if (formMode === 'name' && connection) {
+        if (formMode === 'profile' && connection) {
           if (connection.writing) await connection.writing;
-          message = await sync(connection, name) ? 'Имя сохранено.' : temporarilyUnavailable;
+          const saved = await sync(connection, { name, avatar: avatarKey(data.get('avatar')) });
+          if (saved) profileDraft = undefined;
+          message = saved ? 'Профиль сохранён.' : temporarilyUnavailable;
         }
       });
       return true;
+    }
+
+    function input(field) {
+      if (field.form?.dataset.mode !== 'profile' || !connection) return;
+      profileDraft ??= { name: connection.name, avatar: connection.avatar };
+      if (field.name === 'displayName') profileDraft.name = field.value;
+      if (field.name === 'avatar') {
+        profileDraft.avatar = avatarKey(field.value);
+        field.form.closest('.account-profile').querySelector('[data-avatar-preview]').innerHTML =
+          avatar(profileDraft.avatar, 'account-avatar-large');
+      }
+    }
+
+    function badge() {
+      if (!user) return '<span class="account-badge-name">Войти</span>';
+      return `${avatar(connection?.avatar, 'account-avatar-badge')}<span class="account-badge-name">${esc(connection?.name ?? 'Аккаунт')}</span>`;
     }
 
     function click(action) {
@@ -331,8 +386,8 @@
       });
     }
 
-    return { init, save, footer, account, students, click, submit, enabled: Boolean(config),
-      opening: () => opening, label: () => user ? connection?.name || 'Аккаунт' : 'Войти' };
+    return { init, save, footer, account, students, click, submit, input, badge,
+      enabled: Boolean(config), opening: () => opening };
   }
 
   globalThis.BloomAccounts = { create };
