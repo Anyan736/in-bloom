@@ -35,6 +35,8 @@
     let connection;
     let email = '';
     let alternateEmail = null;
+    let emailSettingsOpen = false;
+    let registration;
     let mode = 'login';
     let message = '';
     let busy = false;
@@ -101,7 +103,7 @@
         session.uid,
         remote => mergeProgress(base, draft, remote ? normalize(remote) : fresh(), Boolean(reset)),
         summary,
-        user.displayName?.trim().slice(0, 60) || 'Ученик',
+        session.name?.trim().slice(0, 60) || 'Ученик',
         profile,
       ).then(saved => {
         if (session !== connection) return false;
@@ -135,7 +137,11 @@
     }
 
     async function identity(nextUser) {
-      if (user?.uid !== nextUser?.uid || nextUser?.emailVerified) alternateEmail = null;
+      const enteredName = registration?.email.toLowerCase() === nextUser?.email?.toLowerCase() ? registration?.name : undefined;
+      if (user?.uid !== nextUser?.uid || nextUser?.emailVerified) {
+        alternateEmail = null;
+        emailSettingsOpen = false;
+      }
       if (connection) clearTimeout(connection.timer);
       if (user?.uid !== nextUser?.uid && connection) changeState(readGuest(), true);
       connection = null;
@@ -146,20 +152,20 @@
       learners = undefined;
       nextPage = null;
       profileDraft = undefined;
-      opening = Boolean(nextUser?.emailVerified);
+      opening = Boolean(nextUser);
       updateView(true);
       if (!opening) return;
 
       const cached = getCache(nextUser.uid);
       const [snapshot, permission] = await Promise.allSettled([
         client.snapshot(nextUser.uid),
-        client.owner(nextUser.uid),
+        nextUser.emailVerified ? client.owner(nextUser.uid) : false,
       ]);
       if (user !== nextUser) return;
       const server = snapshot.status === 'fulfilled' ? snapshot.value : null;
       const base = normalize(server?.progress ?? cached?.base);
       const draft = cached ? mergeProgress(normalize(cached.base), normalize(cached.draft), base, cached.reset) : base;
-      connection = { uid: nextUser.uid, base: copy(base), name: server?.name ?? nextUser.displayName, avatar: avatarKey(server?.avatar), reset: cached?.reset ? 1 : 0,
+      connection = { uid: nextUser.uid, base: copy(base), name: server?.name ?? enteredName ?? nextUser.displayName, avatar: avatarKey(server?.avatar), reset: cached?.reset ? 1 : 0,
         failed: !server, pending: !server?.name || !same(draft, base) };
       owner = permission.status === 'fulfilled' && permission.value;
       opening = false;
@@ -199,6 +205,26 @@
       ['Рекорд печати', data.typingBest, 'сл/мин'],
     ];
 
+    function emailSettings() {
+      if (user.emailVerified) return '';
+      return `<details id="account-email-settings" class="account-email-settings" ${emailSettingsOpen ? 'open' : ''}>
+        <summary>Подтверждение почты</summary>
+        <p class="subtle">Почту можно подтвердить в любое время. Письмо придёт от <strong>noreply@<wbr>${esc(config.authDomain)}</strong>.</p>
+        <div class="actions">${button('resend', 'Отправить письмо', 'button small outline')}${button('verify', 'Почта подтверждена', 'button small outline')}</div>
+        ${alternateEmail === null
+          ? `<div class="actions">${button('alternate-email', 'Использовать другую почту', 'text-link')}</div>`
+          : `<form id="alternate-email-form" class="account-form alternate-email-form">
+              <p class="subtle">Аккаунт перейдёт на новый адрес после подтверждения по ссылке.</p>
+              <label>Новая электронная почта <input name="alternateEmail" type="email" autocomplete="email" value="${esc(alternateEmail)}" required></label>
+              <div class="split-controls"><button class="button outline" ${disabled()}>Подтвердить новый адрес</button>${button('cancel-email', 'Отмена', 'text-link')}</div>
+            </form>`}
+      </details>`;
+    }
+
+    function rememberEmailSettings(details) {
+      if (details.id === 'account-email-settings' && details.isConnected) emailSettingsOpen = details.open;
+    }
+
     function profile() {
       const now = read();
       const displayName = connection.name ?? user.displayName ?? 'Мой профиль';
@@ -217,8 +243,10 @@
             <div class="avatar-options">${Object.entries(avatars).map(([key, [, label]]) =>
               `<label class="avatar-option"><input type="radio" name="avatar" value="${key}" ${key === selected ? 'checked' : ''} aria-label="${label}">${avatar(key)}</label>`).join('')}</div>
           </fieldset>
-          <div class="account-save"><button class="button small" ${disabled()}>Сохранить профиль</button>${statusLine()}</div>
+          <div class="account-save"><button class="button small" ${disabled()}>Сохранить профиль</button></div>
         </form>
+        ${emailSettings()}
+        ${statusLine()}
       </section>
       <section class="panel account-progress">
         <div class="account-progress-head"><h2>Мой прогресс</h2><p class="account-sync-note" aria-live="polite">${esc(footer())}</p></div>
@@ -238,22 +266,6 @@
       }
       if (status !== 'ready') return page('Аккаунт', '', `<div class="panel"><p>${temporarilyUnavailable}</p></div>`);
       if (connection) return profile();
-      if (user) {
-        return page('Подтверди почту', `Перейди по ссылке из письма на ${esc(user.email)}, чтобы сохранять прогресс в аккаунте.`,
-          `<div class="panel">
-            <h2>Не пришло письмо?</h2>
-            <p class="subtle">Проверь «Спам» и поищи письмо по адресу отправителя <strong>noreply@<wbr>${esc(config.authDomain)}</strong>. Можно запросить новое письмо.</p>
-            <div class="actions">${button('resend', 'Отправить письмо ещё раз', 'button')}${button('verify', 'Почта подтверждена')}${button('logout', 'Выйти', 'text-link')}</div>
-            ${alternateEmail === null
-              ? `<div class="actions">${button('alternate-email', 'Использовать другую почту', 'text-link')}</div>`
-              : `<form id="alternate-email-form" class="account-form alternate-email-form">
-                  <p class="subtle">Аккаунт перейдёт на новый адрес после подтверждения по ссылке.</p>
-                  <label>Новая электронная почта <input name="alternateEmail" type="email" autocomplete="email" value="${esc(alternateEmail)}" required></label>
-                  <div class="split-controls"><button class="button outline" ${disabled()}>Подтвердить новый адрес</button>${button('cancel-email', 'Отмена', 'text-link')}</div>
-                </form>`}
-            ${statusLine()}
-          </div>`);
-      }
       const titles = { login: 'Вход', register: 'Регистрация', reset: 'Восстановление пароля' };
       const title = titles[mode];
       return page(title, mode === 'register' ? 'Сохраняй прогресс и продолжай занятия на другом устройстве.' : '',
@@ -312,7 +324,7 @@
       } catch (error) {
         return error.code === 'auth/too-many-requests'
           ? 'Слишком много запросов на письмо. Попробуй отправить ещё раз чуть позже.'
-          : 'Не удалось отправить письмо. Нажми «Отправить письмо ещё раз».';
+          : 'Не удалось отправить письмо. Попробуй ещё раз.';
       }
     }
 
@@ -345,14 +357,15 @@
       act(async () => {
         if (formMode === 'login') await client.login(email, password);
         if (formMode === 'register') {
+          registration = { email, name };
           try {
-            const created = await client.register(email, password, name);
-            message = await verificationMessage(created.user);
-            if (!created.nameSaved) message += ' Имя можно записать в профиле после подтверждения почты.';
+            await client.register(email, password, name);
           } catch (error) {
             if (error.code !== 'auth/email-already-in-use') throw error;
             mode = 'login';
-            message = 'Аккаунт с этой почтой уже есть. Войди с тем же паролем, чтобы запросить письмо ещё раз.';
+            message = 'Аккаунт с этой почтой уже есть. Войди с тем же паролем.';
+          } finally {
+            registration = undefined;
           }
         }
         if (formMode === 'reset') {
@@ -410,8 +423,10 @@
         }
         if (action === 'verify' && user) {
           const accountUser = user;
-          if (await client.verify(accountUser) && user === accountUser) await identity(accountUser);
-          else message = 'Почта ещё не подтверждена. Перейди по ссылке из письма.';
+          if (await client.verify(accountUser) && user === accountUser) {
+            await identity(accountUser);
+            message = 'Почта подтверждена.';
+          } else message = 'Почта ещё не подтверждена. Перейди по ссылке из письма.';
         }
         if (action === 'sync') await sync();
         if (action === 'import' && connection && same(read(), fresh())) {
@@ -439,7 +454,7 @@
       });
     }
 
-    return { init, save, footer, account, students, click, submit, input, badge,
+    return { init, save, footer, account, students, click, submit, input, badge, rememberEmailSettings,
       enabled: Boolean(config), opening: () => opening };
   }
 

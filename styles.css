@@ -57,6 +57,11 @@ h1, h2, h3, p { margin: 0; }
 .account-logout { margin-left: auto; }
 .account-form { display: grid; gap: 14px; }
 .alternate-email-form { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.account-email-settings { margin-top: 16px; color: var(--muted); font-size: 14px; }
+.account-email-settings > p { margin-top: 8px; }
+.account-email-settings .actions { margin-top: 12px; }
+.account-profile .account-email-settings .account-form { grid-template-columns: 1fr; }
+.account-profile > .account-message:not(:empty) { margin-top: 12px; }
 .account-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
 .account-form input { padding: 11px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; color: inherit; font: inherit; }
 .account-form .actions { margin-top: 0; }

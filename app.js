@@ -851,6 +851,8 @@
     updateTyping();
   });
 
+  main.addEventListener('toggle', event => accounts.rememberEmailSettings(event.target), true);
+
   main.addEventListener('change', event => {
     const field = event.target;
     if (field.id !== 'daily-limit') return;
