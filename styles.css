@@ -39,6 +39,22 @@ h1, h2, h3, p { margin: 0; }
 .nav a { font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap; }
 .nav a:hover, .nav a[aria-current="page"] { color: var(--purple); }
 .top-action { justify-self: end; }
+.account-label { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-form { display: grid; gap: 14px; }
+.account-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.account-form input { padding: 11px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; color: inherit; font: inherit; }
+.account-form .actions { margin-top: 0; }
+.account-message:empty { display: none; }
+.account-message { color: var(--purple-deep); }
+.account-form + .split-controls { margin-top: 18px; }
+.progress-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; margin-block: 20px; }
+.progress-stats dt { font-size: 14px; color: var(--muted); }
+.progress-stats dd { margin: 0; font-size: 18px; font-weight: 700; }
+.students-table { overflow-x: auto; margin-bottom: 16px; }
+.students-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.students-table th, .students-table td { padding: 10px; border-bottom: 1px solid var(--line); }
+.students-table th { overflow-wrap: anywhere; }
+.students-table td { white-space: nowrap; }
 .button { min-height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid transparent; padding: 0 20px; border-radius: 10px; font-weight: 650; text-decoration: none; line-height: 1.3; background: var(--purple); color: white; transition: background-color .18s, border-color .18s, color .18s; text-align: center; }
 .button:hover { background: var(--purple-deep); }
 .button.small { min-height: 39px; padding: 0 13px; font-size: 13px; border-radius: 8px; }

@@ -10,14 +10,11 @@
   const storageKey = 'in-bloom-learning-v1';
   const emptyState = () => ({ history: [], profile: prepareProfile(), completed: [], seen: [], review: {}, typingBest: 0,
     lessons: {}, lessonWork: {}, assignments: {}, dictionary: {}, pendingWriting: null, writingRetry: null, drafts: {} });
-  let state = emptyState();
-  let persistent = true;
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
+  function restoreState(saved) {
     if (saved) {
       const initial = emptyState();
       const retained = Object.fromEntries(Object.keys(initial).filter(key => Object.hasOwn(saved, key)).map(key => [key, saved[key]]));
-      state = { ...initial, ...retained, history: (saved.history ?? []).filter(item => byId[item.id]), profile: prepareProfile(saved.profile, saved.goal) };
+      const state = { ...initial, ...retained, history: (saved.history ?? []).filter(item => byId[item.id]), profile: prepareProfile(saved.profile, saved.goal) };
       state.lessonWork = Object.fromEntries(Object.entries(state.lessonWork).map(([index, {answer, checked}]) => [index, {answer, checked}]));
       state.lessons = Object.fromEntries(Object.entries(state.lessons).map(([index, {dialogue, ...lesson}]) => {
         const reviewText = state.assignments[index]?.days[2]?.typing.value ? dialogue?.prompts?.[1] : null;
@@ -32,11 +29,20 @@
           for (const [word, translation] of lesson.words) state.dictionary[word] = translation;
         }
       }
+      return state;
     }
-    localStorage.setItem(storageKey, JSON.stringify(state));
+    return emptyState();
+  }
+
+  let guestState = emptyState();
+  let persistent = true;
+  try {
+    guestState = restoreState(JSON.parse(localStorage.getItem(storageKey)));
+    localStorage.setItem(storageKey, JSON.stringify(guestState));
   } catch {
     persistent = false;
   }
+  let state = guestState;
 
   let profileDraft = null;
   let wordSession;
@@ -73,11 +79,55 @@
     return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   }
 
-  function save() {
+  function save(options) {
+    if (accounts.save(options)) return;
+    guestState = state;
     if (!persistent) return;
     try { localStorage.setItem(storageKey, JSON.stringify(state)); }
     catch { persistent = false; }
   }
+
+  function learningSummary(progress) {
+    const report = progress.history.length === totalQuestions ? resultFor(progress.history) : null;
+    return {
+      level: levelNames[report?.tier] ?? '',
+      testAnswered: progress.history.filter(entry => !entry.skipped).length,
+      lessons: progress.completed.length,
+      homeworkDays: Object.values(progress.assignments).reduce((count, assignment) =>
+        count + assignment.days.filter(day => dayStatus(day).done).length, 0),
+      words: Object.values(progress.review).filter(word => word.streak > 0).length,
+      typingBest: Math.min(10000, Math.round(progress.typingBest)),
+    };
+  }
+
+  function footerMessage() {
+    return accounts.footer() || (persistent ? 'Прогресс сохраняется в этом браузере' : 'Браузер не сохраняет прогресс после закрытия страницы');
+  }
+
+  const accounts = globalThis.BloomAccounts.create({
+    fresh: emptyState, normalize: restoreState, summary: learningSummary,
+    read: () => state,
+    readGuest: () => structuredClone(guestState),
+    changeState(next, identityChanged) {
+      state = next;
+      if (!identityChanged) return;
+      profileDraft = null;
+      wordSession = undefined;
+      textSession = undefined;
+      dictQuery = '';
+      dictLetter = '';
+    },
+    updateView(full = false) {
+      if (full || ['account', 'students'].includes(currentRoute())) render();
+      else {
+        const accountLabel = header.querySelector('.account-label');
+        if (accountLabel) accountLabel.textContent = accounts.label();
+        const note = footer.querySelector('.sync-note');
+        if (note) note.textContent = footerMessage();
+      }
+    },
+    page, esc,
+  });
 
   const currentRoute = () => window.location.hash.slice(1) || 'home';
   function navigate(path) {
@@ -500,16 +550,22 @@
     const index = arg !== undefined && /^\d+$/.test(arg) ? Number(arg) : -1;
     const section = ['lesson', 'goal'].includes(view) ? 'plan' : view === 'done' ? 'homework' : ['words', 'typing'].includes(view) ? 'practice' : ['result', 'writing-test'].includes(view) ? 'test' : view;
     const pages = { home, how: home, test, result, 'writing-test': test, goal: chooseGoal, plan, practice, words, typing: typer, dictionary,
-      lesson: () => lessonView(index), homework: () => index < 0 ? homeworkHub() : homework(index), done: () => lessonDone(index) };
+      lesson: () => lessonView(index), homework: () => index < 0 ? homeworkHub() : homework(index), done: () => lessonDone(index),
+      account: accounts.account, students: accounts.students };
     const nav = [[testRoute(), 'Тест', 'test'], ['plan', 'Уроки', 'plan'], ['homework', 'Домашка', 'homework'], ['dictionary', 'Словарь', 'dictionary'], ['practice', 'Тренажёры', 'practice']];
-    header.innerHTML = `<div class="wrap topbar">${brand}<nav class="nav" aria-label="Основное">${nav.map(([target, title, parent]) => `<a href="#${target}"${parent === section ? ' aria-current="page"' : ''}>${title}</a>`).join('')}</nav><div class="top-action">${link(hasPlan() ? 'plan' : testRoute(), hasPlan() ? 'К обучению' : testLabel(), 'button small outline')}</div></div>`;
-    footer.innerHTML = `<div class="wrap footer-row">${brand}<span>${persistent ? 'Прогресс сохраняется в этом браузере' : 'Браузер не сохраняет прогресс после закрытия страницы'}</span></div>`;
-    main.innerHTML = (Object.hasOwn(pages, view) ? pages[view] : home)();
-    if (view === 'typing') updateTyping();
+    const action = accounts.enabled
+      ? `<a href="#account" class="button small outline account-label"${view === 'account' ? ' aria-current="page"' : ''}>${esc(accounts.label())}</a>`
+      : link(hasPlan() ? 'plan' : testRoute(), hasPlan() ? 'К обучению' : testLabel(), 'button small outline');
+    header.innerHTML = `<div class="wrap topbar">${brand}<nav class="nav" aria-label="Основное">${nav.map(([target, title, parent]) => `<a href="#${target}"${parent === section ? ' aria-current="page"' : ''}>${title}</a>`).join('')}</nav><div class="top-action">${action}</div></div>`;
+    footer.innerHTML = `<div class="wrap footer-row">${brand}<span class="sync-note">${esc(footerMessage())}</span></div>`;
+    main.innerHTML = accounts.opening() && !['account', 'students'].includes(view)
+      ? page('Загружаем прогресс', '', '<div class="panel" role="status">Подключаемся к твоему аккаунту…</div>')
+      : (Object.hasOwn(pages, view) ? pages[view] : home)();
+    if (view === 'typing' && main.querySelector('#typing-input')) updateTyping();
     if (view === 'homework' && main.querySelector('#home-typing-copy')) updateHomeworkTyping(index);
     const title = main.querySelector('h1').textContent;
     document.title = view === 'home' || view === 'how' ? 'In Bloom — английский в твоём ритме' : `${title} · In Bloom`;
-    if (view === 'how') {
+    if (view === 'how' && main.querySelector('#how')) {
       document.querySelector('#how').scrollIntoView();
       if (focus) {
         const heading = document.querySelector('#how-title');
@@ -563,7 +619,7 @@
     state = { ...emptyState(), dictionary: state.dictionary, review: state.review, typingBest: state.typingBest };
     profileDraft = null;
     wordSession = undefined;
-    save();
+    save({ reset: true });
     navigate('test');
   }
 
@@ -571,6 +627,7 @@
     event.preventDefault();
     const form = event.target;
     const data = new FormData(form);
+    if (accounts.submit(form, data)) return;
     if (form.id === 'test-form') {
       const answer = data.get('answer');
       if (answer?.trim()) answerTest(answer);
@@ -642,6 +699,11 @@
   });
 
   main.addEventListener('click', event => {
+    const accountAction = event.target.closest('button[data-account-action]');
+    if (accountAction) {
+      accounts.click(accountAction.dataset.accountAction);
+      return;
+    }
     const button = event.target.closest('button[data-action]');
     if (!button) return;
     const { action, key, index: raw, word, mode, day } = button.dataset;
@@ -820,4 +882,5 @@
     main.scrollIntoView();
   });
   render();
+  accounts.init();
 })();
