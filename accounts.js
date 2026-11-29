@@ -154,7 +154,8 @@
       try {
         client = await globalThis.BloomFirebase.connect(config);
         client.watch(identity);
-      } catch {
+      } catch (error) {
+        console.warn('In Bloom account initialization failed:', error.code ?? error.name);
         status = 'error';
         updateView();
       }

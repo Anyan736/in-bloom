@@ -1,10 +1,9 @@
 (() => {
   async function connect(config) {
-    const sdk = 'https://www.gstatic.com/firebasejs/12.17.1/';
     const [app, authApi, store] = await Promise.all([
-      import(sdk + 'firebase-app.js'),
-      import(sdk + 'firebase-auth.js'),
-      import(sdk + 'firebase-firestore-lite.js'),
+      import('./firebase-app.js'),
+      import('./firebase-auth.js'),
+      import('./firebase-firestore-lite.js'),
     ]);
     const firebaseApp = app.initializeApp(config);
     const auth = authApi.getAuth(firebaseApp);
