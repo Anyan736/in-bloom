@@ -56,6 +56,7 @@ h1, h2, h3, p { margin: 0; }
 .account-identity-text .subtle { margin-top: 4px; }
 .account-logout { margin-left: auto; }
 .account-form { display: grid; gap: 14px; }
+.alternate-email-form { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .account-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
 .account-form input { padding: 11px 13px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; color: inherit; font: inherit; }
 .account-form .actions { margin-top: 0; }

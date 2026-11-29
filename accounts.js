@@ -21,6 +21,8 @@
     'auth/weak-password': 'Выбери пароль длиной не меньше 8 символов.',
     'auth/too-many-requests': 'Слишком много попыток. Попробуй чуть позже.',
     'auth/unauthorized-domain': 'Вход по этому адресу сайта пока недоступен.',
+    'auth/requires-recent-login': 'Войди ещё раз с текущей почтой и паролем, затем запроси смену адреса.',
+    'auth/email-already-in-use': 'С этим адресом уже связан аккаунт. Укажи другую почту.',
     'auth/network-request-failed': temporarilyUnavailable,
   };
 
@@ -32,6 +34,7 @@
     let user;
     let connection;
     let email = '';
+    let alternateEmail = null;
     let mode = 'login';
     let message = '';
     let busy = false;
@@ -132,6 +135,7 @@
     }
 
     async function identity(nextUser) {
+      if (user?.uid !== nextUser?.uid || nextUser?.emailVerified) alternateEmail = null;
       if (connection) clearTimeout(connection.timer);
       if (user?.uid !== nextUser?.uid && connection) changeState(readGuest(), true);
       connection = null;
@@ -240,6 +244,13 @@
             <h2>Не пришло письмо?</h2>
             <p class="subtle">Проверь «Спам» и поищи письмо по адресу отправителя <strong>noreply@<wbr>${esc(config.authDomain)}</strong>. Можно запросить новое письмо.</p>
             <div class="actions">${button('resend', 'Отправить письмо ещё раз', 'button')}${button('verify', 'Почта подтверждена')}${button('logout', 'Выйти', 'text-link')}</div>
+            ${alternateEmail === null
+              ? `<div class="actions">${button('alternate-email', 'Использовать другую почту', 'text-link')}</div>`
+              : `<form id="alternate-email-form" class="account-form alternate-email-form">
+                  <p class="subtle">Аккаунт перейдёт на новый адрес после подтверждения по ссылке.</p>
+                  <label>Новая электронная почта <input name="alternateEmail" type="email" autocomplete="email" value="${esc(alternateEmail)}" required></label>
+                  <div class="split-controls"><button class="button outline" ${disabled()}>Подтвердить новый адрес</button>${button('cancel-email', 'Отмена', 'text-link')}</div>
+                </form>`}
             ${statusLine()}
           </div>`);
       }
@@ -306,6 +317,21 @@
     }
 
     function submit(form, data) {
+      if (form.id === 'alternate-email-form') {
+        if (!user || user.emailVerified || busy) return true;
+        const accountUser = user;
+        const newEmail = String(data.get('alternateEmail') ?? '').trim();
+        alternateEmail = newEmail;
+        act(async () => {
+          if (newEmail.toLowerCase() === accountUser.email?.toLowerCase()) {
+            message = 'Укажи другой адрес или запроси новое письмо на текущий.';
+            return;
+          }
+          await client.verifyNewEmail(accountUser, newEmail);
+          message = `Если адрес ${newEmail} доступен, на него придёт письмо. Перейди по ссылке и войди с новым адресом и прежним паролем.`;
+        });
+        return true;
+      }
       if (form.id !== 'account-form') return false;
       const name = String(data.get('displayName') ?? '').trim();
       const password = data.get('password');
@@ -362,6 +388,12 @@
 
     function click(action) {
       if (busy) return;
+      if (action === 'alternate-email' || action === 'cancel-email') {
+        alternateEmail = action === 'alternate-email' ? '' : null;
+        message = '';
+        updateView(true);
+        return;
+      }
       if (['login', 'register', 'reset'].includes(action)) {
         mode = action;
         message = '';

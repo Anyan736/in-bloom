@@ -33,6 +33,7 @@
       logout() { return authApi.signOut(auth); },
       reset(email) { return authApi.sendPasswordResetEmail(auth, email, verified); },
       resend(user) { return authApi.sendEmailVerification(user, verified); },
+      verifyNewEmail(user, email) { return authApi.verifyBeforeUpdateEmail(user, email, verified); },
       async verify(user) {
         await authApi.reload(user);
         if (user.emailVerified) await authApi.getIdToken(user, true);
