@@ -18,7 +18,6 @@
   const errors = {
     'auth/invalid-credential': 'Проверь электронную почту и пароль.',
     'auth/invalid-email': 'Проверь адрес электронной почты.',
-    'auth/email-already-in-use': 'Для этой почты уже есть аккаунт. Попробуй войти или восстановить пароль.',
     'auth/weak-password': 'Выбери пароль длиной не меньше 8 символов.',
     'auth/too-many-requests': 'Слишком много попыток. Попробуй чуть позже.',
     'auth/unauthorized-domain': 'Вход по этому адресу сайта пока недоступен.',
@@ -236,8 +235,13 @@
       if (status !== 'ready') return page('Аккаунт', '', `<div class="panel"><p>${temporarilyUnavailable}</p></div>`);
       if (connection) return profile();
       if (user) {
-        return page('Подтверди почту', `Открой письмо для ${esc(user.email)} и перейди по ссылке, чтобы включить сохранение в аккаунте.`,
-          `<div class="panel"><div class="split-controls">${button('verify', 'Почта подтверждена', 'button')}${button('resend', 'Отправить письмо ещё раз')}${button('logout', 'Выйти', 'text-link')}</div>${statusLine()}</div>`);
+        return page('Подтверди почту', `Перейди по ссылке из письма на ${esc(user.email)}, чтобы сохранять прогресс в аккаунте.`,
+          `<div class="panel">
+            <h2>Не пришло письмо?</h2>
+            <p class="subtle">Проверь «Спам» и поищи письмо по адресу отправителя <strong>noreply@<wbr>${esc(config.authDomain)}</strong>. Можно запросить новое письмо.</p>
+            <div class="actions">${button('resend', 'Отправить письмо ещё раз', 'button')}${button('verify', 'Почта подтверждена')}${button('logout', 'Выйти', 'text-link')}</div>
+            ${statusLine()}
+          </div>`);
       }
       const titles = { login: 'Вход', register: 'Регистрация', reset: 'Восстановление пароля' };
       const title = titles[mode];
@@ -290,6 +294,17 @@
       finally { busy = false; updateView(); }
     }
 
+    async function verificationMessage(accountUser) {
+      try {
+        await client.resend(accountUser);
+        return 'Запрос на письмо принят. Проверь входящие и папку «Спам».';
+      } catch (error) {
+        return error.code === 'auth/too-many-requests'
+          ? 'Слишком много запросов на письмо. Попробуй отправить ещё раз чуть позже.'
+          : 'Не удалось отправить письмо. Нажми «Отправить письмо ещё раз».';
+      }
+    }
+
     function submit(form, data) {
       if (form.id !== 'account-form') return false;
       const name = String(data.get('displayName') ?? '').trim();
@@ -304,8 +319,15 @@
       act(async () => {
         if (formMode === 'login') await client.login(email, password);
         if (formMode === 'register') {
-          await client.register(email, password, name);
-          message = 'Письмо отправлено. Проверь входящие и папку «Спам».';
+          try {
+            const created = await client.register(email, password, name);
+            message = await verificationMessage(created.user);
+            if (!created.nameSaved) message += ' Имя можно записать в профиле после подтверждения почты.';
+          } catch (error) {
+            if (error.code !== 'auth/email-already-in-use') throw error;
+            mode = 'login';
+            message = 'Аккаунт с этой почтой уже есть. Войди с тем же паролем, чтобы запросить письмо ещё раз.';
+          }
         }
         if (formMode === 'reset') {
           try { await client.reset(email); }
@@ -352,8 +374,7 @@
       }
       act(async () => {
         if (action === 'resend' && user) {
-          await client.resend(user);
-          message = 'Письмо отправлено.';
+          message = await verificationMessage(user);
         }
         if (action === 'verify' && user) {
           const accountUser = user;

@@ -22,8 +22,12 @@
       watch(callback) { return authApi.onAuthStateChanged(auth, callback); },
       async register(email, password, name) {
         const { user } = await authApi.createUserWithEmailAndPassword(auth, email, password);
-        await authApi.updateProfile(user, { displayName: name });
-        await authApi.sendEmailVerification(user, verified);
+        try {
+          await authApi.updateProfile(user, { displayName: name });
+          return { user, nameSaved: true };
+        } catch {
+          return { user, nameSaved: false };
+        }
       },
       login(email, password) { return authApi.signInWithEmailAndPassword(auth, email, password); },
       logout() { return authApi.signOut(auth); },
